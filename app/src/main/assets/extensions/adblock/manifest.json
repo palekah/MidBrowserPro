@@ -1,0 +1,1 @@
+{"manifest_version":2,"name":"Blokir Iklan Mid","version":"1.0","description":"Blokir iklan bawaan Mid Browser Pro","browser_specific_settings":{"gecko":{"id":"adblock@midbrowser.dimas"}},"permissions":["webRequest","webRequestBlocking","<all_urls>"],"background":{"scripts":["background.js"]}}
