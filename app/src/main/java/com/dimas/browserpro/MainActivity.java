@@ -30,13 +30,14 @@ public class MainActivity extends Activity {
     GeckoView geckoView;
     View homeView;
     ProgressBar progress;
-    ImageButton backBtn, fwdBtn;
+    ImageButton backBtn, fwdBtn, homeBtn;
     TextView addressText, tabCount;
     LinearLayout addressPill;
     FrameLayout overlay;
     String pendingUrl;
     boolean geckoReady;
     static final int REQ_XPI = 41;
+    static final int REQ_VOICE = 98, REQ_QR = 99;
 
     static class Tab {
         GeckoSession session; String url = "", title = "Tab Baru";
@@ -126,7 +127,7 @@ public class MainActivity extends Activity {
             TextView h = tv(title, 17, accent2(), true);
             LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-2,-2);
             hp.topMargin = dp(14); col.addView(h, hp);
-            TextView info = tv("Aplikasi tidak ditutup paksa. Screenshot layar ini dan kirim ke pembuat aplikasi supaya penyebabnya bisa diperbaiki.\n\nVersi 1.0.3 • Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ") • " + Build.MANUFACTURER + " " + Build.MODEL, 14, muted(), false);
+            TextView info = tv("Aplikasi tidak ditutup paksa. Screenshot layar ini dan kirim ke pembuat aplikasi supaya penyebabnya bisa diperbaiki.\n\nVersi 1.0.4 • Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ") • " + Build.MANUFACTURER + " " + Build.MODEL, 14, muted(), false);
             LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(-2,-2);
             ip.topMargin = dp(10); col.addView(info, ip);
             Button retry = new Button(this);
@@ -257,6 +258,11 @@ public class MainActivity extends Activity {
         toolbar.addView(backBtn, new LinearLayout.LayoutParams(dp(46), dp(50)));
         toolbar.addView(fwdBtn, new LinearLayout.LayoutParams(dp(46), dp(50)));
 
+        homeBtn = iconBtn(R.drawable.ic_home, "Beranda");
+        homeBtn.setColorFilter(accent());
+        homeBtn.setOnClickListener(v -> { Tab t=cur(); if(t!=null) goHome(t); });
+        toolbar.addView(homeBtn, new LinearLayout.LayoutParams(0, dp(50), 1f));
+
         addressPill = new LinearLayout(this); addressPill.setOrientation(LinearLayout.HORIZONTAL);
         addressPill.setGravity(Gravity.CENTER_VERTICAL);
         addressPill.setBackground(round(dark?Color.rgb(17,24,39):Color.rgb(241,245,249), 24, border()));
@@ -295,12 +301,13 @@ public class MainActivity extends Activity {
     View buildHome(){
         ScrollView sv = new ScrollView(this); sv.setBackgroundColor(bg());
         LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
-        col.setGravity(Gravity.CENTER_HORIZONTAL); col.setPadding(dp(20), dp(70), dp(20), dp(30));
+        col.setGravity(Gravity.CENTER_HORIZONTAL); col.setPadding(dp(16), dp(64), dp(16), dp(48));
         ImageView logo = new ImageView(this);
         try (InputStream in = getAssets().open(dark ? "mid-browser-logo-mark.png" : "mid-browser-logo-mark-light.png")) {
             logo.setImageBitmap(BitmapFactory.decodeStream(in));
         } catch (Exception ignored) {}
-        col.addView(logo, new LinearLayout.LayoutParams(dp(92), dp(92)));
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        col.addView(logo, new LinearLayout.LayoutParams(dp(64), dp(64)));
         LinearLayout pill = new LinearLayout(this); pill.setOrientation(LinearLayout.HORIZONTAL);
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setBackground(round(dark?Color.rgb(5,7,10):Color.WHITE, 28, dark?Color.rgb(46,74,107):Color.rgb(191,219,254)));
@@ -313,37 +320,58 @@ public class MainActivity extends Activity {
         q.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         q.setOnEditorActionListener((v,a,e) -> { String s=q.getText().toString().trim(); if(!s.isEmpty()){ q.setText(""); navigate(s); } return true; });
         pill.addView(q, new LinearLayout.LayoutParams(0, dp(52), 1f));
+        ImageButton mic = new ImageButton(this);
+        mic.setImageResource(R.drawable.ic_mic); mic.setContentDescription("Pencarian suara");
+        mic.setBackgroundColor(Color.TRANSPARENT);
+        if (!dark) mic.setColorFilter(Color.rgb(51,65,85));
+        mic.setPadding(dp(6),dp(6),dp(6),dp(6));
+        mic.setOnClickListener(v -> voiceSearch());
+        pill.addView(mic, new LinearLayout.LayoutParams(dp(36), dp(40)));
+        ImageButton lens = new ImageButton(this);
+        lens.setImageResource(R.drawable.ic_lens); lens.setContentDescription("Pindai QR");
+        lens.setBackgroundColor(Color.TRANSPARENT);
+        lens.setPadding(dp(6),dp(6),dp(6),dp(6));
+        lens.setOnClickListener(v -> scanQr());
+        pill.addView(lens, new LinearLayout.LayoutParams(dp(36), dp(40)));
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, dp(54));
-        pp.topMargin = dp(34); col.addView(pill, pp);
+        pp.topMargin = dp(30); col.addView(pill, pp);
 
-        String[][] sc = {{"Google","https://www.google.com","G","#4285F4"},{"YouTube","https://www.youtube.com","▶","#FF0000"},
-            {"GitHub","https://github.com","◐","#6E7681"},{"Wikipedia","https://id.wikipedia.org","W","#636466"},
-            {"Spotify","https://open.spotify.com","♫","#1DB954"},{"Gmail","https://mail.google.com","M","#EA4335"},
-            {"Peta","https://maps.google.com","◎","#34A853"},{"Berita","https://news.google.com","▤","#FBBC04"},
-            {"Tambah","","+","#2563EB"}};
+        Object[][] sc = {{"Google","https://www.google.com",R.drawable.ic_brand_google},
+            {"YouTube","https://www.youtube.com",R.drawable.ic_brand_youtube},
+            {"GitHub","https://github.com",dark?R.drawable.ic_brand_github:R.drawable.ic_brand_github_dark},
+            {"Wikipedia","https://id.wikipedia.org",dark?R.drawable.ic_brand_wikipedia:R.drawable.ic_brand_wikipedia_dark},
+            {"Spotify","https://open.spotify.com",R.drawable.ic_brand_spotify},
+            {"Gmail","https://mail.google.com",R.drawable.ic_brand_gmail},
+            {"Peta","https://maps.google.com",R.drawable.ic_brand_maps},
+            {"Berita","https://news.google.com",R.drawable.ic_brand_news},
+            {"Tambah","",R.drawable.ic_plus}};
         for (int r = 0; r < 2; r++) {
             LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER);
             int from = r*5, to = Math.min(from+5, sc.length);
             for (int i = from; i < to; i++) {
-                final String[] item = sc[i];
+                final Object[] item = sc[i];
                 LinearLayout cell = new LinearLayout(this); cell.setOrientation(LinearLayout.VERTICAL);
                 cell.setGravity(Gravity.CENTER_HORIZONTAL);
-                TextView circle = tv(item[2], 22, Color.parseColor(item[3]), true);
-                circle.setGravity(Gravity.CENTER);
-                circle.setBackground(round(dark?Color.rgb(27,27,30):Color.rgb(248,250,252), 30, border()));
-                cell.addView(circle, new LinearLayout.LayoutParams(dp(58), dp(58)));
-                TextView label = tv(item[0], 11, text(), false); label.setGravity(Gravity.CENTER);
+                FrameLayout circle = new FrameLayout(this);
+                circle.setBackground(round(dark?Color.rgb(27,27,30):Color.rgb(248,250,252), 30, dark?Color.rgb(42,42,46):border()));
+                ImageView ico = new ImageView(this);
+                ico.setImageResource((Integer) item[2]);
+                if ("Tambah".equals(item[0])) ico.setColorFilter(accent());
+                FrameLayout.LayoutParams ip2 = new FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER);
+                circle.addView(ico, ip2);
+                cell.addView(circle, new LinearLayout.LayoutParams(dp(60), dp(60)));
+                TextView label = tv((String) item[0], 12, text(), false); label.setGravity(Gravity.CENTER);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1,-2); lp.topMargin = dp(6);
                 cell.addView(label, lp);
                 cell.setOnClickListener(v -> {
-                    if (item[1].isEmpty()) toast("Pintasan khusus bisa ditambah dari Penanda");
-                    else navigate(item[1]);
+                    if (((String) item[1]).isEmpty()) toast("Pintasan khusus bisa ditambah dari Penanda");
+                    else navigate((String) item[1]);
                 });
-                row.addView(cell, new LinearLayout.LayoutParams(dp(66), -2));
+                row.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
             }
             LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1,-2);
-            rp.topMargin = dp(r==0?36:22); col.addView(row, rp);
+            rp.topMargin = dp(r==0?30:26); col.addView(row, rp);
         }
         sv.addView(col);
         return sv;
@@ -387,6 +415,8 @@ public class MainActivity extends Activity {
             if (homeView != null) homeView.setVisibility(View.VISIBLE);
             if (geckoView != null) geckoView.setVisibility(View.GONE);
             if (tabCount != null) tabCount.setText("1");
+            if (homeBtn != null) homeBtn.setVisibility(View.VISIBLE);
+            if (addressPill != null) addressPill.setVisibility(View.GONE);
             return;
         }
         for (Tab x : tabs) x.session.setActive(x == t && !t.home);
@@ -394,6 +424,8 @@ public class MainActivity extends Activity {
             if (geckoView != null) geckoView.setVisibility(View.GONE);
             homeView.setVisibility(View.VISIBLE);
             addressText.setText("Cari atau masukkan alamat"); addressText.setTextColor(muted());
+            if (homeBtn != null) homeBtn.setVisibility(View.VISIBLE);
+            if (addressPill != null) addressPill.setVisibility(View.GONE);
         } else {
             homeView.setVisibility(View.GONE);
             if (geckoView != null) {
@@ -401,6 +433,8 @@ public class MainActivity extends Activity {
                 if (geckoView.getSession() != t.session) geckoView.setSession(t.session);
             }
             addressText.setText(displayUrl(t.url)); addressText.setTextColor(text());
+            if (homeBtn != null) homeBtn.setVisibility(View.GONE);
+            if (addressPill != null) addressPill.setVisibility(View.VISIBLE);
         }
         tabCount.setText(String.valueOf(tabs.size()));
         backBtn.setAlpha(t.canBack ? 1f : 0.35f);
@@ -437,6 +471,22 @@ public class MainActivity extends Activity {
         t.home = false; t.url = url; t.loading = true;
         t.session.loadUri(url);
         showCurrent();
+    }
+    void voiceSearch(){
+        try {
+            Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "id-ID");
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Cari atau masukkan alamat");
+            startActivityForResult(i, REQ_VOICE);
+        } catch (Exception e) { toast("Pencarian suara tidak tersedia di perangkat ini"); }
+    }
+    void scanQr(){
+        try {
+            Intent i = new Intent("com.google.zxing.client.android.SCAN");
+            i.putExtra("SCAN_MODE", "QR_CODE_MODE");
+            startActivityForResult(i, REQ_QR);
+        } catch (Exception e) { toast("Pemindai QR tidak tersedia di perangkat ini"); }
     }
     void toast(String s){ Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
     void hideKeyboard(View v){
@@ -1077,6 +1127,16 @@ public class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int req, int res, Intent data){
         super.onActivityResult(req,res,data);
+        if (req == REQ_VOICE && res == RESULT_OK && data != null) {
+            java.util.ArrayList<String> r = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+            if (r != null && !r.isEmpty()) navigate(r.get(0));
+            return;
+        }
+        if (req == REQ_QR && res == RESULT_OK && data != null) {
+            String contents = data.getStringExtra("SCAN_RESULT");
+            if (contents != null && !contents.isEmpty()) navigate(contents);
+            return;
+        }
         if (req == REQ_XPI && res == RESULT_OK && data != null && data.getData() != null) {
             new Thread(() -> {
                 try {
@@ -1224,7 +1284,7 @@ public class MainActivity extends Activity {
                     toast("Data penjelajahan dihapus");
                 }).setNegativeButton("Batal",null).show()));
         addTop(sheet, tv("Tentang",15,text(),true));
-        addTop(sheet, row(R.drawable.ic_info,"Info Mid Browser Pro","Versi 1.0.3",v->showInfo()));
+        addTop(sheet, row(R.drawable.ic_info,"Info Mid Browser Pro","Versi 1.0.4",v->showInfo()));
     }
     String themeLabel(){ String m=themeMode(); return "light".equals(m)?"Terang":"system".equals(m)?"Ikuti Sistem":"Gelap"; }
     String searchEngineLabel(){
@@ -1255,7 +1315,7 @@ public class MainActivity extends Activity {
         lp.gravity=Gravity.CENTER_HORIZONTAL; lp.topMargin=dp(10);
         sheet.addView(logo,lp);
         TextView n=tv("Mid Browser Pro",20,text(),true); n.setGravity(Gravity.CENTER); addTop(sheet,n);
-        TextView v=tv("Versi 1.0.3",14,muted(),false); v.setGravity(Gravity.CENTER); addTop(sheet,v);
+        TextView v=tv("Versi 1.0.4",14,muted(),false); v.setGravity(Gravity.CENTER); addTop(sheet,v);
         TextView d=tv("Browser Android berbasis Gecko dengan ekstensi Firefox, proksi, dan tema hitam-putih.",13,muted(),false);
         d.setGravity(Gravity.CENTER); addTop(sheet,d);
         TextView g=tv("Generated by Dimas",14,accent2(),true); g.setGravity(Gravity.CENTER);
